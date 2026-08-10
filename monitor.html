@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor • Room</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:Arial,sans-serif;text-align:center;padding:18px}
+.box{max-width:900px;margin:auto}input,button{padding:14px;border-radius:12px;font-size:16px}input{width:55%;box-sizing:border-box}button{border:0;background:#1769ff;color:#fff;font-weight:bold}video{width:100%;margin-top:20px;border-radius:16px;background:#000}
+#status{color:#bbb;margin:15px}
+</style>
+</head>
+<body><div class="box"><h1>📺 Monitor Kamera</h1>
+<input id="room" placeholder="Room ID" maxlength="32"><button id="join">Masuk</button>
+<div id="status">Masukkan Room ID yang sama.</div>
+<video id="remote" autoplay playsinline controls></video>
+</div>
+<script>
+const r=document.getElementById("room"),b=document.getElementById("join"),s=document.getElementById("status"),v=document.getElementById("remote");
+const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host);let pc;
+function send(x){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(x));}
+b.onclick=()=>{const room=r.value.trim();if(!/^[A-Za-z0-9_-]{4,32}$/.test(room)){s.textContent="Room ID harus 4–32 karakter.";return}b.disabled=true;send({type:"join",room});s.textContent="Menunggu kamera...";};
+ws.onmessage=async e=>{const d=JSON.parse(e.data);
+ if(d.type==="offer"){pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+ pc.ontrack=e=>{v.srcObject=e.streams[0];s.textContent="🟢 Video kamera diterima.";};
+ pc.onicecandidate=e=>{if(e.candidate)send({type:"candidate",candidate:e.candidate});};
+ await pc.setRemoteDescription({type:"offer",sdp:d.sdp});const a=await pc.createAnswer();await pc.setLocalDescription(a);send({type:"answer",sdp:a.sdp});
+ }else if(d.type==="candidate"&&pc){try{await pc.addIceCandidate(d.candidate)}catch{}}
+ else if(d.type==="error")s.textContent="❌ "+d.message;
+};
+</script></body></html>
