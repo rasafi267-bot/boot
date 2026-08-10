@@ -5,52 +5,51 @@ const path = require("path");
 
 const app = express();
 const server = http.createServer(app);
-
 const wss = new WebSocket.Server({ server });
+
 const rooms = new Map();
 
-// ===============================
-// FILE WEBSITE
-// ===============================
+// =========================
+// WEBSITE
+// =========================
 
 app.use(express.static(__dirname));
 
-// Halaman utama
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Halaman monitor
 app.get("/monitor.html", (req, res) => {
     res.sendFile(path.join(__dirname, "monitor.html"));
 });
 
-// ===============================
+// =========================
 // ROOM
-// ===============================
+// =========================
 
 function leaveRoom(ws) {
-
     if (!ws.room) return;
 
     const room = rooms.get(ws.room);
 
-    if (!room) return;
+    if (room) {
+        room.delete(ws);
 
-    room.delete(ws);
-
-    if (room.size === 0) {
-        rooms.delete(ws.room);
+        if (room.size === 0) {
+            rooms.delete(ws.room);
+        }
     }
 
     ws.room = null;
 }
 
-// ===============================
+// =========================
 // WEBSOCKET
-// ===============================
+// =========================
 
 wss.on("connection", (ws) => {
+
+    console.log("Perangkat terhubung");
 
     ws.on("message", (raw) => {
 
@@ -62,9 +61,9 @@ wss.on("connection", (ws) => {
             return;
         }
 
-        // ===========================
+        // =====================
         // JOIN ROOM
-        // ===========================
+        // =====================
 
         if (message.type === "join") {
 
@@ -88,7 +87,6 @@ wss.on("connection", (ws) => {
 
             const room = rooms.get(roomId);
 
-            // Maksimal 2 perangkat
             if (room.size >= 2) {
 
                 ws.send(JSON.stringify({
@@ -107,37 +105,34 @@ wss.on("connection", (ws) => {
             }));
 
             console.log(
-                `Perangkat masuk room: ${roomId} (${room.size}/2)`
+                `Room ${roomId}: ${room.size}/2 perangkat`
             );
 
-            // Jika sudah ada 2 perangkat
+            // Dua perangkat sudah masuk
             if (room.size === 2) {
 
                 for (const client of room) {
 
-                    if (
-                        client.readyState === WebSocket.OPEN
-                    ) {
+                    if (client.readyState === WebSocket.OPEN) {
 
                         client.send(JSON.stringify({
                             type: "ready"
                         }));
 
                     }
-
                 }
 
                 console.log(
-                    `Room ${roomId} siap digunakan`
+                    `Room ${roomId} siap`
                 );
             }
 
             return;
         }
 
-        // ===========================
-        // KIRIM DATA WEBRTC
-        // ===========================
+        // =====================
+        // FORWARD WEBRTC
+        // =====================
 
         if (!ws.room) return;
 
@@ -155,9 +150,7 @@ wss.on("connection", (ws) => {
                 client.send(
                     JSON.stringify(message)
                 );
-
             }
-
         }
 
     });
@@ -172,9 +165,9 @@ wss.on("connection", (ws) => {
 
 });
 
-// ===============================
-// SERVER
-// ===============================
+// =========================
+// RENDER SERVER
+// =========================
 
 const PORT = process.env.PORT || 3000;
 
